@@ -8,9 +8,15 @@
 
 ## 部署建议
 
-- 不要把 18760 无保护地暴露到公网；
-- 使用 fnOS 网关访问远程模式；
+- 不要把 18760 端口无保护地暴露到公网，优先通过 fnOS 网关访问；
+- 远程 API 默认仅通过 fnOS 网关 Unix socket 开放，TCP 直连返回 403（调试可用 `FNB_REMOTE_ALLOW_TCP=1` 放开）；
 - 为 NAS 账号设置强密码与 2FA；
-- 定期检查远程 Chromium profile 中的登录态；
-- 不需要远程浏览器时，在设置中停止远程 Chromium；
-- 不要在不信任的网络中打开敏感站点。
+- 定期检查远程 Chromium profile 中的登录态（`TRIM_PKGVAR/remote-profile`）；
+- 文件预览需要先在应用中心授权目录，应用仅能访问已授权的 `/vol*` 路径；
+- Chromium 以 `--no-sandbox` 运行，这是 NAS 上 headless 浏览器的常见代价，请勿在不信任的环境中长期开启远程浏览器；
+- 远程浏览器空闲 30 分钟会自动停止，释放资源。
+
+## 已知安全边界
+
+- 内置 Chromium 启用了 `--ignore-certificate-errors`，自签证书页面可直接打开，但不校验证书链，请自行评估风险；
+- 外网访问相当于以 NAS 为代理浏览外网，会消耗 NAS 带宽，请遵守目标网站服务条款。

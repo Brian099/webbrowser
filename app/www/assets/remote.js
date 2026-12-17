@@ -1,6 +1,6 @@
 /* 飞牛浏览器 · 内置远程浏览器（NAS 上的 Chromium + CDP 画面/输入转发） */
 import { t, esc, clamp } from "./core.js";
-import { icon, openDialog, toast } from "./ui.js";
+import { icon } from "./ui.js";
 
 var alive = false;
 var seq = 0;
@@ -13,7 +13,6 @@ var state = {
 };
 var pendingUrl = "";
 var viewportBound = false;
-var fsHideTimer = 0;
 var selectMode = false;
 var selecting = false;
 var selectionStart = null;
@@ -66,118 +65,8 @@ function bindViewportHeight() {
     window.visualViewport.addEventListener("scroll", syncViewportHeight);
   }
   window.addEventListener("resize", syncViewportHeight);
+  window.addEventListener("resize", syncRemoteViewport);
   syncViewportHeight();
-}
-
-function fullscreenTarget() {
-  var view = el("view-remote");
-  return view ? view.querySelector(".remote-page") : null;
-}
-
-function showFullscreenControls() {
-  var controls = el("remote-fs-controls");
-  if (!controls) { return; }
-  controls.classList.add("is-visible");
-  clearTimeout(fsHideTimer);
-  fsHideTimer = setTimeout(function () {
-    controls.classList.remove("is-visible");
-  }, 3500);
-}
-
-function hideFullscreenControls() {
-  clearTimeout(fsHideTimer);
-  var controls = el("remote-fs-controls");
-  if (controls) { controls.classList.remove("is-visible"); }
-}
-
-function toggleFullscreenControls() {
-  var controls = el("remote-fs-controls");
-  if (!controls) { return; }
-  if (controls.classList.contains("is-visible")) {
-    hideFullscreenControls();
-  } else {
-    showFullscreenControls();
-  }
-}
-
-function nativeFullscreen() {
-  return !!(document.fullscreenElement || document.webkitFullscreenElement);
-}
-
-function pseudoFullscreen() {
-  return document.body.classList.contains("remote-pseudo-fullscreen");
-}
-
-function updateFullscreenButton() {
-  var button = document.querySelector('[data-action="remote-fullscreen"]');
-  if (!button) { return; }
-  button.innerHTML = icon(nativeFullscreen() || pseudoFullscreen() ? "compress" : "expand");
-  button.title = nativeFullscreen() || pseudoFullscreen() ? t("remoteExitFullscreen") : t("remoteFullscreen");
-}
-
-function showFullscreenHint() {
-  openDialog({
-    title: t("remoteFullscreenBlocked"),
-    body: '<p class="page-sub">' + esc(t("remoteFullscreenBlockedBody")) + "</p>",
-    foot: '<button class="btn btn-ghost" type="button" data-close>' + esc(t("cancel")) + "</button>" +
-      '<button class="btn btn-primary" type="button" data-fs-new>' + esc(t("remoteOpenFullscreenWindow")) + "</button>",
-    onMount: function (dialog, close) {
-      var button = dialog.querySelector("[data-fs-new]");
-      if (button) {
-        button.addEventListener("click", function () {
-          close();
-          var win = null;
-          try { win = window.open(location.href, "_blank"); } catch (err) { win = null; }
-          if (!win) { toast(t("remoteChromeBlocked"), "warn"); }
-        });
-      }
-    }
-  });
-}
-
-function usePseudoFullscreen() {
-  document.body.classList.add("remote-pseudo-fullscreen");
-  updateFullscreenButton();
-  showFullscreenControls();
-  if (window.self !== window.top) {
-    showFullscreenHint();
-  } else {
-    toast(t("remotePseudoFullscreen"), "warn");
-  }
-}
-
-function enterFullscreen() {
-  var page = fullscreenTarget();
-  if (!page) { return; }
-  var request = page.requestFullscreen || page.webkitRequestFullscreen;
-  if (!request) {
-    usePseudoFullscreen();
-    return;
-  }
-  try {
-    var result = request.call(page);
-    if (result && typeof result.then === "function") {
-      result.then(function () { updateFullscreenButton(); showFullscreenControls(); }).catch(function () { usePseudoFullscreen(); });
-    } else {
-      setTimeout(function () {
-        if (!nativeFullscreen()) { usePseudoFullscreen(); }
-        else { updateFullscreenButton(); showFullscreenControls(); }
-      }, 350);
-    }
-  } catch (err) {
-    usePseudoFullscreen();
-  }
-}
-
-function exitFullscreen() {
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().catch(function () {});
-  } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
-    document.webkitExitFullscreen();
-  }
-  document.body.classList.remove("remote-pseudo-fullscreen");
-  hideFullscreenControls();
-  updateFullscreenButton();
 }
 
 function showPlaceholder(text, isError) {
@@ -216,10 +105,31 @@ function sendKey(key, code, keyCode) {
   jsonPost("api/remote/key", { key: key, code: code || key, keyCode: keyCode || 0, type: "keyUp" }).catch(function () {});
 }
 
-function resetViewport() {
-  state.width = 1280;
-  state.height = 800;
-  jsonPost("api/remote/resize", { width: 1280, height: 800, mobile: false }).catch(function () {});
+var viewportTimer = 0;
+var lastViewport = { width: 1280, height: 800 };
+
+function applyRemoteViewport() {
+  if (!alive) { return; }
+  if (document.body.classList.contains("keyboard-open")) { return; }
+  var stage = el("remote-stage");
+  if (!stage) { return; }
+  var sw = stage.clientWidth;
+  var sh = stage.clientHeight;
+  if (!(sw > 0 && sh > 0)) { return; }
+  // 跟随窗口自动调整，但保持最小 1280 宽，避免内网管理页在窄屏变成移动布局。
+  var vw = Math.round(Math.min(1920, Math.max(1280, sw)));
+  var vh = Math.round(sh * (vw / sw));
+  vh = Math.max(200, Math.min(1200, vh));
+  if (Math.abs(vw - lastViewport.width) < 8 && Math.abs(vh - lastViewport.height) < 8) { return; }
+  lastViewport = { width: vw, height: vh };
+  state.width = vw;
+  state.height = vh;
+  jsonPost("api/remote/resize", { width: vw, height: vh, mobile: false }).catch(function () {});
+}
+
+function syncRemoteViewport() {
+  clearTimeout(viewportTimer);
+  viewportTimer = setTimeout(applyRemoteViewport, 220);
 }
 
 function blurKeyboard() {
@@ -235,7 +145,7 @@ function blurLocalInputs() {
 }
 
 function updateSelectButtons() {
-  var buttons = document.querySelectorAll('[data-action="remote-select"], [data-action="remote-fs-select"]');
+  var buttons = document.querySelectorAll('[data-action="remote-select"]');
   for (var i = 0; i < buttons.length; i += 1) {
     buttons[i].classList.toggle("is-active", selectMode);
     buttons[i].title = selectMode ? t("remoteSelectExit") : t("remoteSelect");
@@ -363,18 +273,11 @@ function bindControls() {
   var reload = view.querySelector('[data-action="remote-reload"]');
   var external = view.querySelector('[data-action="remote-external"]');
   var home = view.querySelector('[data-action="remote-home"]');
+  var appHome = view.querySelector('[data-action="app-home"]');
   var keyboard = view.querySelector('[data-action="remote-keyboard"]');
-  var normal = view.querySelector('[data-action="remote-normal"]');
-  var fullscreen = view.querySelector('[data-action="remote-fullscreen"]');
-  var exitFs = view.querySelector('[data-action="remote-exit-fullscreen"]');
-  var fsBack = view.querySelector('[data-action="remote-fs-back"]');
-  var fsHome = view.querySelector('[data-action="remote-fs-home"]');
-  var fsKeyboard = view.querySelector('[data-action="remote-fs-keyboard"]');
-  var fsSelect = view.querySelector('[data-action="remote-fs-select"]');
   var selectBtn = view.querySelector('[data-action="remote-select"]');
   var copyApply = view.querySelector('[data-action="remote-copy-apply"]');
   var copyClose = view.querySelector('[data-action="remote-copy-close"]');
-  var fsToggle = view.querySelector('[data-action="remote-fs-toggle"]');
 
   function navigate() {
     if (!url) { return; }
@@ -382,7 +285,13 @@ function bindControls() {
     if (!value) { return; }
     setStatus(t("remoteLoading"));
     jsonPost("api/remote/navigate", { url: value }).then(function (data) {
-      if (data.status === "error") { showPlaceholder(data.error || t("remoteFailed"), true); }
+      if (data.status === "error") {
+        alive = false;
+        clearTimeout(timer);
+        timer = 0;
+        showPlaceholder(data.error || t("remoteFailed"), true);
+        setStatus("");
+      }
     }).catch(function () { setStatus(t("remoteFailed")); });
   }
 
@@ -403,27 +312,11 @@ function bindControls() {
     });
   }
   if (home) { home.addEventListener("click", function () { jsonPost("api/remote/home", {}).catch(function () {}); }); }
-  if (fullscreen) { fullscreen.addEventListener("click", enterFullscreen); }
-  if (exitFs) { exitFs.addEventListener("click", exitFullscreen); }
-  if (fsBack) { fsBack.addEventListener("click", function () { jsonPost("api/remote/back", {}).catch(function () {}); }); }
-  if (fsHome) { fsHome.addEventListener("click", function () { jsonPost("api/remote/home", {}).catch(function () {}); }); }
-  if (fsKeyboard) { fsKeyboard.addEventListener("click", focusKeyboard); }
+  if (appHome) { appHome.addEventListener("click", function () { window.dispatchEvent(new CustomEvent("fnb:go-home")); }); }
   if (selectBtn) { selectBtn.addEventListener("click", toggleSelectMode); }
-  if (fsSelect) { fsSelect.addEventListener("click", toggleSelectMode); }
   if (copyApply) { copyApply.addEventListener("click", copySelection); }
   if (copyClose) { copyClose.addEventListener("click", closeCopyPanel); }
-  if (fsToggle) {
-    fsToggle.addEventListener("click", function (event) {
-      event.stopPropagation();
-      toggleFullscreenControls();
-    });
-  }
   if (keyboard) { keyboard.addEventListener("click", focusKeyboard); }
-  if (normal) {
-    normal.addEventListener("click", function () {
-      window.dispatchEvent(new CustomEvent("fnb:open-normal", { detail: { url: state.url } }));
-    });
-  }
   if (url) {
     url.addEventListener("focus", function () {
       setTimeout(function () {
@@ -449,7 +342,6 @@ function bindControls() {
 
   img.addEventListener("pointerdown", function (event) {
     event.preventDefault();
-    if (nativeFullscreen() || pseudoFullscreen()) { hideFullscreenControls(); }
     blurLocalInputs();
     if (selectMode) {
       selecting = true;
@@ -595,7 +487,15 @@ function poll() {
         var input = el("remote-url");
         if (input) { input.value = target; }
         setStatus(t("remoteLoading"));
-        jsonPost("api/remote/navigate", { url: target }).catch(function () {});
+        jsonPost("api/remote/navigate", { url: target }).then(function (data) {
+          if (data && data.status === "error") {
+            alive = false;
+            clearTimeout(timer);
+            timer = 0;
+            showPlaceholder(data.error || t("remoteFailed"), true);
+            setStatus("");
+          }
+        }).catch(function () {});
       }
     }
     timer = setTimeout(poll, data.data ? 40 : 140);
@@ -607,21 +507,11 @@ function poll() {
   });
 }
 
-["fullscreenchange", "webkitfullscreenchange"].forEach(function (name) {
-  document.addEventListener(name, function () {
-    if (nativeFullscreen() || pseudoFullscreen()) {
-      showFullscreenControls();
-    } else {
-      hideFullscreenControls();
-    }
-    updateFullscreenButton();
-  });
-});
-
 export function renderRemote(ctx) {
   return '' +
     '<div class="remote-page">' +
       '<div class="remote-toolbar">' +
+        '<button class="icon-btn" type="button" data-action="app-home" title="' + esc(t("home")) + '">' + icon("star-fill", "ico-fill") + "</button>" +
         '<button class="icon-btn" type="button" data-action="remote-back" title="' + esc(t("remoteBack")) + '">' + icon("back") + "</button>" +
         '<button class="icon-btn" type="button" data-action="remote-forward" title="' + esc(t("remoteForward")) + '">' + icon("forward") + "</button>" +
         '<button class="icon-btn" type="button" data-action="remote-reload" title="' + esc(t("remoteReload")) + '">' + icon("refresh") + "</button>" +
@@ -629,25 +519,11 @@ export function renderRemote(ctx) {
           '<input class="input remote-url" id="remote-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.4.4/">' +
           '<button class="btn btn-primary btn-sm" type="button" data-action="remote-go">' + esc(t("remoteGo")) + "</button>" +
         "</div>" +
-        '<button class="icon-btn" type="button" data-action="remote-keyboard" title="' + esc(t("remoteKeyboard")) + '">' + icon("edit") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-select" title="' + esc(t("remoteSelect")) + '">' + icon("select") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-external" title="' + esc(t("remoteExternal")) + '">' + icon("external") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-home" title="' + esc(t("remoteHome")) + '">' + icon("home") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-fullscreen" title="' + esc(t("remoteFullscreen")) + '">' + icon("expand") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-normal" title="' + esc(t("remoteNormal")) + '">' + icon("desktop") + "</button>" +
       "</div>" +
       '<div class="remote-stage" id="remote-stage">' +
         '<img id="remote-screen" class="remote-screen" alt="' + esc(t("remoteTitle")) + '" draggable="false" hidden>' +
         '<div class="remote-placeholder" id="remote-placeholder"><span class="spinner"></span><p>' + esc(t("remoteStarting")) + "</p></div>" +
         '<div class="remote-status" id="remote-status" hidden></div>' +
-        '<div class="remote-fs-controls" id="remote-fs-controls">' +
-          '<button class="icon-btn" type="button" data-action="remote-exit-fullscreen" title="' + esc(t("remoteExitFullscreen")) + '">' + icon("compress") + "</button>" +
-          '<button class="icon-btn" type="button" data-action="remote-fs-back" title="' + esc(t("remoteBack")) + '">' + icon("back") + "</button>" +
-          '<button class="icon-btn" type="button" data-action="remote-fs-home" title="' + esc(t("remoteHome")) + '">' + icon("home") + "</button>" +
-          '<button class="icon-btn" type="button" data-action="remote-fs-keyboard" title="' + esc(t("remoteKeyboard")) + '">' + icon("edit") + "</button>" +
-          '<button class="icon-btn" type="button" data-action="remote-fs-select" title="' + esc(t("remoteSelect")) + '">' + icon("select") + "</button>" +
-        "</div>" +
-        '<button class="remote-fs-handle" type="button" data-action="remote-fs-toggle" title="' + esc(t("remoteFullscreenControls")) + '">' + icon("compress") + "</button>" +
         '<div class="remote-select-box" id="remote-select-box" hidden></div>' +
         '<div class="remote-copy-panel" id="remote-copy-panel" hidden>' +
           '<div class="remote-copy-card">' +
@@ -685,7 +561,7 @@ export function startRemote() {
   bindViewportHeight();
   syncViewportHeight();
   bindControls();
-  resetViewport();
+  syncRemoteViewport();
   poll();
 }
 
@@ -694,8 +570,6 @@ export function stopRemote() {
   clearTimeout(timer);
   timer = 0;
   document.body.classList.remove("keyboard-open");
-  document.body.classList.remove("remote-pseudo-fullscreen");
-  hideFullscreenControls();
   selectMode = false;
   selecting = false;
   selectionStart = null;
@@ -706,9 +580,6 @@ export function stopRemote() {
   if (copyPanel) { copyPanel.hidden = true; }
   var stageEl = el("remote-stage");
   if (stageEl) { stageEl.classList.remove("is-selecting"); }
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().catch(function () {});
-  }
   if (controller) {
     try { controller.abort(); } catch (err) { /* ignore */ }
     controller = null;

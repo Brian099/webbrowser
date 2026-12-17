@@ -1,13 +1,14 @@
 {
     ".url": {
-        "fn-browser.Application": {
-            "title": "浏览器",
-            "desc": "自动识别终端设备并自适应排版的浏览器",
+        "webbrowser.Application": {
+            "title": "Web浏览器",
+            "desc": "跨网访问 NAS 内网应用与公网网站",
             "icon": "images/icon_{0}.png",
             "type": "iframe",
-            "gatewayPrefix": "/app/fn-browser",
+            "gatewayPrefix": "/app/webbrowser",
             "gatewaySocket": "app.sock",
-            "url": "/app/fn-browser/",
+            "url": "/app/webbrowser/",
+            "fileTypes": ["html", "htm"],
             "allUsers": false,
             "control": {
                 "accessPerm": "readonly",

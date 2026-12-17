@@ -19,8 +19,8 @@ import urllib.parse
 
 from remote import REMOTE, is_allowed as remote_allowed
 
-APP_NAME = "fn-browser"
-APP_VERSION = "1.0.0"
+APP_NAME = "webbrowser"
+APP_VERSION = "1.0.5"
 START_TS = time.time()
 LOG_LOCK = threading.Lock()
 
@@ -162,15 +162,6 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
                 "app": APP_NAME,
                 "version": APP_VERSION,
                 "uptime": round(time.time() - START_TS, 1),
-            })
-        if path == "/api/config":
-            return self._send_json({
-                "app": APP_NAME,
-                "version": APP_VERSION,
-                "defaults": {
-                    "search": os.environ.get("FNB_SEARCH", "bing"),
-                    "theme": os.environ.get("FNB_THEME", "auto"),
-                },
             })
         if path.startswith("/api/"):
             return self._send_json({"ok": False, "error": "not_found"}, 404)
@@ -315,8 +306,12 @@ class ThreadedServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     request_queue_size = 64
 
 
-class ThreadedUnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
+if hasattr(socketserver, "UnixStreamServer"):
+    class ThreadedUnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+else:
+    # Windows / macOS 没有 Unix socket；仅用于本机调试时跳过网关监听。
+    ThreadedUnixServer = None
 
 
 def main(argv=None):
@@ -343,7 +338,7 @@ def main(argv=None):
 
     unixd = None
     unix_path = ""
-    if args.unix_socket:
+    if args.unix_socket and ThreadedUnixServer is not None:
         unix_path = os.path.abspath(args.unix_socket)
         try:
             os.makedirs(os.path.dirname(unix_path), exist_ok=True)
@@ -371,7 +366,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 
-    print("fn-browser %s listening on %s:%d%s, root=%s" % (
+    print("webbrowser %s listening on %s:%d%s, root=%s" % (
         APP_VERSION, args.host, args.port,
         (", unix=" + unix_path) if unixd is not None else "",
         root), flush=True)
@@ -398,7 +393,7 @@ def main(argv=None):
                 os.unlink(unix_path)
             except OSError:
                 pass
-    print("fn-browser stopped", flush=True)
+    print("webbrowser stopped", flush=True)
     return 0
 
 

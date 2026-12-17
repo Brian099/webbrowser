@@ -1,7 +1,7 @@
 #!/bin/bash
 # 安装后初始化运行目录。
 set -u
-VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
+VAR_DIR="${TRIM_PKGVAR:-/tmp/webbrowser}"
 mkdir -p "$VAR_DIR" 2>/dev/null || true
 chmod 755 "$VAR_DIR" 2>/dev/null || true
 if [ -f "${TRIM_TEMP_LOGFILE:-}" ]; then

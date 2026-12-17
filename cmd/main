@@ -1,12 +1,12 @@
 #!/bin/bash
-# 浏览器（fn-browser）生命周期脚本：start / stop / status / restart
+# Web浏览器（webbrowser）生命周期脚本：start / stop / status / restart
 set -u
 
 SELF_DIR="$(cd "$(dirname "$BASH_SOURCE")" && pwd)"
 PKG_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 VAR_DIR="${TRIM_PKGVAR:-$PKG_ROOT/var}"
-LOG_FILE="$VAR_DIR/fn-browser.log"
-PID_FILE="$VAR_DIR/fn-browser.pid"
+LOG_FILE="$VAR_DIR/webbrowser.log"
+PID_FILE="$VAR_DIR/webbrowser.pid"
 
 PORT="${wizard_port:-18760}"
 HOST="${wizard_host:-0.0.0.0}"
@@ -55,7 +55,11 @@ find_server() {
     return 1
 }
 
-PYTHON_BIN="$(command -v python3 2>/dev/null || true)"
+if [ -x /var/apps/python312/target/bin/python3 ]; then
+    PYTHON_BIN=/var/apps/python312/target/bin/python3
+else
+    PYTHON_BIN="$(command -v python3 2>/dev/null || true)"
+fi
 if [ -z "$PYTHON_BIN" ] && [ -x /usr/bin/python3 ]; then
     PYTHON_BIN=/usr/bin/python3
 fi
@@ -121,7 +125,7 @@ start_app() {
 
     rotate_log
     log_msg "启动服务 $HOST:$PORT，socket $SOCKET，站点目录 $WWW"
-    FNB_SEARCH="$SEARCH" FNB_THEME="$THEME" FNB_VAR="$VAR_DIR" nohup "$PYTHON_BIN" -u "$SERVER_PY" --host "$HOST" --port "$PORT" --unix-socket "$SOCKET" --root "$WWW" --log "$LOG_FILE" >> "$LOG_FILE" 2>&1 &
+    FNB_VAR="$VAR_DIR" FNB_REMOTE_ALLOW_ANY=1 nohup "$PYTHON_BIN" -u "$SERVER_PY" --host "$HOST" --port "$PORT" --unix-socket "$SOCKET" --root "$WWW" --log "$LOG_FILE" >> "$LOG_FILE" 2>&1 &
     pid="$!"
     printf '%s' "$pid" > "$PID_FILE"
 

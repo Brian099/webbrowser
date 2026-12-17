@@ -1,0 +1,7 @@
+# 强制 shell 脚本与 fnOS 配置文件使用 LF，避免 Windows 检出成 CRLF 后在 Linux 上无法运行
+*.sh text eol=lf
+cmd/* text eol=lf
+manifest text eol=lf
+config/* text eol=lf
+wizard/* text eol=lf
+app/ui/config text eol=lf

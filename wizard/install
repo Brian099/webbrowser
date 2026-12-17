@@ -1,34 +1,10 @@
 [
     {
-        "stepTitle": "浏览器配置",
+        "stepTitle": "Web浏览器配置",
         "items": [
             {
                 "type": "tips",
-                "helpText": "浏览器会自动识别打开它的终端设备（手机、平板、电脑、电视），并切换到对应布局。服务端口固定为 18760，无需配置；如该端口被占用，请修改 manifest 的入口端口后重新打包。"
-            },
-            {
-                "type": "select",
-                "field": "wizard_search",
-                "label": "默认搜索引擎",
-                "initValue": "bing",
-                "helpText": "地址栏输入的不是网址时，使用该搜索引擎检索。安装后仍可在设置中修改。",
-                "options": [
-                    { "label": "必应", "value": "bing" },
-                    { "label": "百度", "value": "baidu" },
-                    { "label": "谷歌", "value": "google" }
-                ]
-            },
-            {
-                "type": "select",
-                "field": "wizard_theme",
-                "label": "默认外观",
-                "initValue": "auto",
-                "helpText": "auto 跟随系统深浅色，也可固定为浅色或深色。安装后仍可在设置中修改。",
-                "options": [
-                    { "label": "跟随系统", "value": "auto" },
-                    { "label": "浅色", "value": "light" },
-                    { "label": "深色", "value": "dark" }
-                ]
+                "helpText": "Web浏览器会在 NAS 上运行内置 Chromium，通过飞牛 Connect 在外网打开本应用即可使用，无需配置端口。可访问内网应用（192.168.x.x、.local、内网管理页）以及公网网站。如需在文件管理器中预览 HTML 文件，安装后请到「应用中心 → Web浏览器 → 设置 → 授权目录」授权存放 HTML 的目录（应用以独立用户运行，默认无法读取个人文件）。登录态与 Cookie 保存在 NAS 的远程配置中，请自行保护 NAS 账号。"
             }
         ]
     }

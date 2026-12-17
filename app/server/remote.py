@@ -24,6 +24,28 @@ IDLE_SECONDS = 1800
 OPEN_SAME_TAB = "(function () {\n  var rawOpen = window.open;\n  window.open = function (url, name, features) {\n    if (url) {\n      try { window.location.assign(url); } catch (err) { window.location.href = url; }\n      return window;\n    }\n    return rawOpen.apply(window, arguments);\n  };\n  document.addEventListener(\"click\", function (event) {\n    var link = event.target && event.target.closest ? event.target.closest('a[target=\"_blank\"], a[target=\"_new\"]') : null;\n    if (link && link.href) {\n      event.preventDefault();\n      window.location.assign(link.href);\n    }\n  }, true);\n})();"
 
 
+def _is_private_hostname(host):
+    """判断主机名是否属于内网/本机，用于把远程浏览器限制在局域网地址。"""
+    value = (host or "").lower().strip("[]").rstrip(".")
+    if not value:
+        return False
+    if value in ("localhost", "::1"):
+        return True
+    if re.search(r"\.(local|lan|home|internal|intranet|corp|localdomain)$", value):
+        return True
+    if (value.startswith("127.") or value.startswith("10.")
+            or value.startswith("192.168.") or value.startswith("0.")
+            or value.startswith("169.254.")):
+        return True
+    if re.match(r"^172\.(1[6-9]|2\d|3[01])\.", value):
+        return True
+    if re.match(r"^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.", value):
+        return True
+    if re.match(r"^f[cd][0-9a-f]{2}:", value) or re.match(r"^fe[89ab][0-9a-f]:", value):
+        return True
+    return False
+
+
 def _var_dir():
     value = os.environ.get("FNB_VAR") or os.path.join(APP_ROOT, "var")
     os.makedirs(value, exist_ok=True)
@@ -325,8 +347,8 @@ class RemoteBrowser:
 
     def _start_locked(self):
         self._stop_locked()
-        if platform.machine() not in ("x86_64", "AMD64", "amd64"):
-            raise RuntimeError("内置 Chromium 仅支持 x86_64")
+        if platform.machine().lower() not in ("x86_64", "amd64", "aarch64", "arm64"):
+            raise RuntimeError("内置 Chromium 仅支持 x86_64 / aarch64")
         binary = _binary()
         if not binary:
             raise RuntimeError("未找到内置 Chromium")
@@ -352,6 +374,7 @@ class RemoteBrowser:
             "--password-store=basic",
             "--use-mock-keychain",
             "--hide-scrollbars",
+            "--ignore-certificate-errors",
             "--disable-popup-blocking",
             "--mute-audio",
             "--lang=zh-CN",
@@ -650,11 +673,22 @@ class RemoteBrowser:
 
     def navigate(self, url):
         value = str(url or "").strip()
-        if not re.match(r"^https?://", value, re.I):
-            value = "http://" + value
-        parsed = urllib.parse.urlsplit(value)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError("只支持 http/https 地址")
+        if value.startswith("file://"):
+            # 本地文件预览：仅允许 /vol 数据卷下的文件（由文件打开方式传入）
+            parsed = urllib.parse.urlsplit(value)
+            file_path = urllib.parse.unquote(parsed.path)
+            if not re.match(r"^/vol\d+/", file_path):
+                raise ValueError("仅允许打开 /vol 数据卷下的本地文件")
+            if not (os.path.isfile(file_path) and os.access(file_path, os.R_OK)):
+                raise ValueError("Web浏览器无权访问此文件（或文件不存在）。请在「应用中心 → Web浏览器 → 设置 → 授权目录」中给 Web浏览器增加该文件所在目录的读写权限后再重试预览。")
+        else:
+            if not re.match(r"^https?://", value, re.I):
+                value = "http://" + value
+            parsed = urllib.parse.urlsplit(value)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                raise ValueError("只支持 http/https 地址")
+            if os.environ.get("FNB_REMOTE_ALLOW_ANY") != "1" and not _is_private_hostname(parsed.hostname):
+                raise ValueError("仅允许访问内网地址；如需访问公网，请设置 FNB_REMOTE_ALLOW_ANY=1")
         with self._lock:
             self.touch()
             cdp = self._cdp

@@ -15,9 +15,18 @@ shots/
 app/browser/*
 !app/browser/NOTICE.txt
 
+# Chromium 构建缓存
+.chromium-cache/
+
 # OS/editor
 .DS_Store
 Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# signing material / local tools (do not commit)
+developer.key
+developer.csr
+developer.crt
+fnpack.exe

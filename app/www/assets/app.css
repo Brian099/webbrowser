@@ -218,6 +218,11 @@ textarea {
   stroke-linejoin: round;
 }
 
+.ico.ico-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1283,13 +1288,13 @@ select.input {
 /* 快捷方式 */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
 }
 
 [data-layout="tv"] .tiles {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -1369,6 +1374,19 @@ select.input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+  align-self: flex-start;
+}
+
+.tile-actions .row-action {
+  width: 28px;
+  height: 28px;
 }
 
 .tile-add {
@@ -2613,7 +2631,7 @@ body[data-view="viewer"] .star-btn {
 }
 
 [data-layout="phone"] .tiles {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
