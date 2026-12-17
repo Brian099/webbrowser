@@ -6,13 +6,7 @@
 
 打包必须在 **Linux（fnOS NAS）** 上完成，因为 Windows 版 fnpack 会丢失 Linux 二进制的可执行位（见下方「坑 1」）。
 
-完整流程（在 Windows 本地执行 `build.ps1` 一键完成）：
-
-```powershell
-.\build.ps1 -Pass "NAS密码"
-```
-
-或手动执行：
+完整流程（手动）：
 
 ```bash
 # 1) 本地打包源码（排除 .git / dist / .chromium-cache / 证书 / 本地工具）
@@ -22,8 +16,10 @@ tar -czf _src.tgz --exclude=.git --exclude=dist --exclude=.chromium-cache \
 # 2) 上传源码与私钥到 NAS
 pscp _src.tgz developer.key brian@NAS:
 
-# 3) NAS 上解包 + 打包两个架构
+# 3) NAS 上解包（Windows tar 会丢 shell 可执行位，需补回）+ 打包两个架构
 tar -xzf ~/_src.tgz -C ~/fnb
+chmod +x ~/fnb/build.sh ~/fnb/scripts/*.sh ~/fnb/cmd/*
+cp ~/developer.key ~/fnb-sign/developer.key
 cd ~/fnb
 FNPACK_BIN=~/fnpack-1.3.4 ./build.sh x64            # 版本 +1
 FNPACK_BIN=~/fnpack-1.3.4 ./build.sh arm64 --no-bump # 同版本
@@ -52,13 +48,13 @@ FNPACK_BIN=~/fnpack-1.3.4 ./build.sh arm64 --no-bump # 同版本
 
 热更新（直接改已安装实例）不等于更新了 NAS 构建目录 `~/fnb`。若打包前不把本地最新源码同步到 `~/fnb`，打出来的包会**不含最新修复**（曾导致 1.0.4 包缺少「友好错误提示」和「保持提示页」）。
 
-- **结论**：打包前必须同步本地源码 → NAS `~/fnb`（`build.ps1` 已自动处理）。
+- **结论**：打包前必须同步本地源码 → NAS `~/fnb`（见上方流程第 1~3 步）。
 
 ### 坑 3：打包后本地版本号没同步
 
 `build.sh` 在 NAS 上把版本号 +1，但本地 `manifest` 和 `server.py` 的 `APP_VERSION` 不会自动跟随，导致本地与 NAS 版本号不一致。
 
-- **结论**：打包后同步本地版本号（`build.ps1` 已自动处理）。
+- **结论**：打包后手动同步本地版本号（见上方流程第 5 步）。
 
 ### 坑 4：Chromium 缓存不能放进 `app/` 目录
 
@@ -71,3 +67,9 @@ fnpack 会把 `app/` 整个打进包，若缓存放在 `app/` 下会导致包体
 Windows git 检出时可能把文件转成 CRLF，导致 `cmd/main`、`build.sh`、`scripts/*.sh` 在 Linux 上 `bash` 解析报错（`syntax error near unexpected token $'{\r'`）。
 
 - **结论**：已用 `.gitattributes` 强制这些文件 `eol=lf`；改动后如遇同类报错，先检查行尾。
+
+### 坑 6：Windows tar 打包会丢 shell 脚本的可执行位
+
+从 Windows 用 `tar` 打包源码再上传 NAS 解包后，`build.sh`、`scripts/*.sh`、`cmd/*` 会变成 0644（不可执行），直接 `./build.sh` 报 `Permission denied`。
+
+- **结论**：NAS 解包后必须 `chmod +x ~/fnb/build.sh ~/fnb/scripts/*.sh ~/fnb/cmd/*`（见上方流程第 3 步）。
