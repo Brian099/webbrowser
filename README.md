@@ -24,7 +24,7 @@
 ```
 
 - 应用入口为 fnOS 网关 iframe（`gatewayPrefix=/app/webbrowser`、`gatewaySocket=app.sock`），外网经飞牛 Connect 打开，**无需暴露 18760 端口**；
-- 首页提供「钉住网址」收藏夹：把常用网址钉在首页（网格布局），点击即用远程浏览器打开，支持增删改，数据只存本机浏览器；
+- 首页提供「钉住网址」收藏夹：把常用网址钉在首页（网格布局），点击即用远程浏览器打开，支持增删改；收藏数据保存在 NAS 上（`pins.json`），换设备访问也能看到同一份收藏；
 - 远程 Chromium 分辨率自动跟随窗口（最小宽度 1280，保持桌面布局），适合管理后台类页面；
 - 只有远程 input/textarea/contenteditable 获得焦点时才弹本地键盘；
 - `window.open` / `target=_blank` 默认同标签打开，兼容内网应用。

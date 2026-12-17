@@ -20,9 +20,38 @@ import urllib.parse
 from remote import REMOTE, is_allowed as remote_allowed
 
 APP_NAME = "webbrowser"
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 START_TS = time.time()
 LOG_LOCK = threading.Lock()
+
+# 收藏夹数据存储：存在 NAS 数据目录（FNB_VAR / TRIM_PKGVAR），跨设备共享
+VAR_DIR = os.environ.get("FNB_VAR") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "var")
+PINS_FILE = os.path.join(VAR_DIR, "pins.json")
+PINS_LOCK = threading.Lock()
+MAX_PINS = 200
+
+
+def _read_pins():
+    try:
+        with open(PINS_FILE, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+            return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _write_pins(pins):
+    try:
+        os.makedirs(VAR_DIR, exist_ok=True)
+        with PINS_LOCK:
+            tmp = PINS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(pins, handle, ensure_ascii=False)
+            os.replace(tmp, PINS_FILE)
+        return True
+    except OSError:
+        return False
 
 TEXT_TYPES = {
     "text/html",
@@ -156,6 +185,11 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"ok": False, "error": "gateway_only"}, 403)
             return self._send_json(REMOTE.status())
 
+        if path == "/api/pins":
+            if not remote_allowed(self.server):
+                return self._send_json({"ok": False, "error": "gateway_only"}, 403)
+            return self._send_json({"ok": True, "pins": _read_pins()})
+
         if path == "/healthz":
             return self._send_json({
                 "ok": True,
@@ -230,6 +264,20 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
         app_prefix = "/app/" + APP_NAME
         if path.startswith(app_prefix + "/"):
             path = path[len(app_prefix):]
+
+        if path == "/api/pins":
+            if not remote_allowed(self.server):
+                return self._send_json({"ok": False, "error": "gateway_only"}, 403)
+            if self.headers.get("X-FNB-Remote") != "1":
+                return self._send_json({"ok": False, "error": "forbidden"}, 403)
+            data = self._json_body()
+            if data is None or not isinstance(data.get("pins"), list):
+                return self._send_json({"ok": False, "error": "bad_json"}, 400)
+            pins = data["pins"]
+            if len(pins) > MAX_PINS:
+                return self._send_json({"ok": False, "error": "too_many"}, 400)
+            ok = _write_pins(pins)
+            return self._send_json({"ok": ok, "pins": _read_pins() if ok else []})
 
         if not path.startswith("/api/remote/"):
             return self._send_error(405)

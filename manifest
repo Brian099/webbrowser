@@ -1,5 +1,5 @@
 appname               = webbrowser
-version               = 1.0.5
+version               = 1.0.6
 display_name          = Web浏览器
 desc                  = 面向飞牛 fnOS 的Web浏览器：在 NAS 上运行内置 Chromium，通过飞牛 Connect / 网关远程访问内网网页应用（192.168.x.x、.local、内网管理页）与公网网站，支持自签证书 HTTPS、按需键盘与分辨率自适应。
 changelog             = 精简版：仅保留远程浏览器功能，内置首页收藏夹，可通过飞牛 Connect 访问内网应用与公网网站；支持自签证书 HTTPS、分辨率自适应与按需键盘。

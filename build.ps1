@@ -38,17 +38,19 @@ if ($LASTEXITCODE -ne 0) { Write-Host "上传失败" -ForegroundColor Red; exit 
 
 # 3. NAS 上解包 + 打包两个架构
 Write-Host "==> [3/5] NAS 上打包 x86 + arm64 ..."
-$remote = @"
+$remote = @'
 set -e
 tar -xzf ~/_src.tgz -C ~/fnb
-cp -f ~/$KeyFile ~/fnb-sign/developer.key
+chmod +x ~/fnb/build.sh ~/fnb/scripts/*.sh ~/fnb/cmd/*
+cp -f ~/__KEYFILE__ ~/fnb-sign/developer.key
 chmod 600 ~/fnb-sign/developer.key
 cd ~/fnb
 FNPACK_BIN=~/fnpack-1.3.4 ./build.sh x64
 FNPACK_BIN=~/fnpack-1.3.4 ./build.sh arm64 --no-bump
-rm -f ~/fnb-sign/developer.key ~/$KeyFile ~/_src.tgz
-echo "NEWVER=$(awk -F'=' '/^version[[:space:]]*=/{gsub(/[[:space:]]/,"",\$2); print \$2; exit}' manifest)"
-"@
+rm -f ~/fnb-sign/developer.key ~/__KEYFILE__ ~/_src.tgz
+echo "NEWVER=$(awk -F'=' '/^version[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); print $2; exit}' manifest)"
+'@
+$remote = $remote.Replace('__KEYFILE__', $KeyFile)
 $out = $remote | & $plink -ssh -batch -pw $Pass "${User}@${Nas}"
 $out | ForEach-Object { Write-Host "    $_" }
 

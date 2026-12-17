@@ -3,31 +3,35 @@ import { t, esc, normalizeUrl, hostOf, avatarStyle, avatarText } from "./core.js
 import { icon, toast, openDialog } from "./ui.js";
 import { renderRemote, startRemote, stopRemote } from "./remote.js";
 
-var PINS_KEY = "fnb.pins.v1";
-var state = { pins: loadPins() };
+var state = { pins: [] };
 
-function loadPins() {
-  try {
-    var raw = localStorage.getItem(PINS_KEY);
-    if (!raw) { return []; }
-    var arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) { return []; }
-    return arr.filter(function (p) { return p && typeof p.url === "string"; })
-      .map(function (p) {
-        return {
-          id: p.id || ("pin-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7)),
-          title: String(p.title || hostOf(p.url) || p.url),
-          url: p.url,
-          createdAt: Number(p.createdAt) || Date.now()
-        };
-      });
-  } catch (err) {
-    return [];
-  }
+function normalizePins(arr) {
+  if (!Array.isArray(arr)) { return []; }
+  return arr.filter(function (p) { return p && typeof p.url === "string"; })
+    .map(function (p) {
+      return {
+        id: p.id || ("pin-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7)),
+        title: String(p.title || hostOf(p.url) || p.url),
+        url: p.url,
+        createdAt: Number(p.createdAt) || Date.now()
+      };
+    });
+}
+
+function fetchPins() {
+  return fetch("api/pins", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { return normalizePins(d && d.pins); })
+    .catch(function () { return []; });
 }
 
 function savePins() {
-  try { localStorage.setItem(PINS_KEY, JSON.stringify(state.pins)); } catch (err) { /* 忽略 */ }
+  fetch("api/pins", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-FNB-Remote": "1" },
+    body: JSON.stringify({ pins: state.pins })
+  }).catch(function () { /* 忽略网络错误 */ });
 }
 
 function emptyState(iconName, title, sub, actionHTML) {
@@ -279,8 +283,25 @@ function checkFileOpen() {
   }
 }
 
-function init() {
+function migrateLegacyPins(serverPins) {
+  if (serverPins.length > 0) { return serverPins; }
+  try {
+    var raw = localStorage.getItem("fnb.pins.v1");
+    if (!raw) { return serverPins; }
+    var legacy = normalizePins(JSON.parse(raw));
+    localStorage.removeItem("fnb.pins.v1");
+    if (legacy.length > 0) {
+      state.pins = legacy;
+      savePins();
+      return legacy;
+    }
+  } catch (err) { /* 忽略 */ }
+  return serverPins;
+}
+
+async function init() {
   bindEvents();
+  state.pins = migrateLegacyPins(await fetchPins());
   if (checkFileOpen()) {
     showView("remote");
   } else {
