@@ -107,10 +107,11 @@ function sendKey(key, code, keyCode) {
 
 var viewportTimer = 0;
 var lastViewport = { width: 1280, height: 800 };
+var keyboardActive = false;
 
 function applyRemoteViewport() {
   if (!alive) { return; }
-  if (document.body.classList.contains("keyboard-open")) { return; }
+  if (keyboardActive || document.body.classList.contains("keyboard-open")) { return; }
   var stage = el("remote-stage");
   if (!stage) { return; }
   var sw = stage.clientWidth;
@@ -119,7 +120,7 @@ function applyRemoteViewport() {
   // 跟随窗口自动调整，但保持最小 1280 宽，避免内网管理页在窄屏变成移动布局。
   var vw = Math.round(Math.min(1920, Math.max(1280, sw)));
   var vh = Math.round(sh * (vw / sw));
-  vh = Math.max(200, Math.min(1200, vh));
+  vh = Math.max(200, Math.min(3000, vh));
   if (Math.abs(vw - lastViewport.width) < 8 && Math.abs(vh - lastViewport.height) < 8) { return; }
   lastViewport = { width: vw, height: vh };
   state.width = vw;
@@ -132,15 +133,23 @@ function syncRemoteViewport() {
   viewportTimer = setTimeout(applyRemoteViewport, 220);
 }
 
+function releaseKeyboard() {
+  if (!keyboardActive) { return; }
+  keyboardActive = false;
+  setTimeout(syncRemoteViewport, 350);
+}
+
 function blurKeyboard() {
   var kb = el("remote-keyboard");
   if (kb && document.activeElement === kb) { kb.blur(); }
+  releaseKeyboard();
 }
 
 function blurLocalInputs() {
   var active = document.activeElement;
   if (active && (active.id === "remote-url" || active.id === "remote-keyboard")) {
     active.blur();
+    releaseKeyboard();
   }
 }
 
@@ -253,6 +262,7 @@ function checkRemoteFocus() {
 function focusKeyboard() {
   var kb = el("remote-keyboard");
   if (!kb) { return; }
+  keyboardActive = true;
   kb.focus({ preventScroll: true });
   setTimeout(function () {
     var stage = el("remote-stage");
@@ -569,6 +579,7 @@ export function stopRemote() {
   alive = false;
   clearTimeout(timer);
   timer = 0;
+  keyboardActive = false;
   document.body.classList.remove("keyboard-open");
   selectMode = false;
   selecting = false;

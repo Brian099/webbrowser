@@ -711,7 +711,7 @@ class RemoteBrowser:
         except (TypeError, ValueError):
             raise ValueError("无效的视口尺寸")
         width = max(320, min(1920, width))
-        height = max(200, min(1200, height))
+        height = max(200, min(3000, height))
         with self._lock:
             cdp = self._cdp
         if cdp is None:
