@@ -2967,6 +2967,13 @@ body[data-view="viewer"] .star-btn {
   flex: none;
 }
 
+.remote-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
 .remote-url {
   flex: 1 1 240px;
   min-width: 0;
@@ -2993,7 +3000,7 @@ body[data-view="viewer"] .star-btn {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  cursor: crosshair;
+  cursor: none;
 }
 
 .remote-placeholder {
@@ -3029,6 +3036,19 @@ body[data-view="viewer"] .star-btn {
   font-size: .72rem;
 }
 
+.remote-cursor {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.45);
+  border: 2px solid rgba(200, 200, 200, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  z-index: 15;
+}
+
 .remote-keyboard {
   position: absolute;
   left: 50%;
@@ -3058,6 +3078,26 @@ body[data-view="viewer"] .star-btn {
 
 [data-layout="phone"] .remote-stage {
   min-height: 280px;
+  border-radius: 8px;
+}
+
+[data-layout="phone"] .remote-nav {
+  position: fixed;
+  left: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-layout="phone"] .remote-nav .icon-btn {
+  width: 42px;
+  height: 42px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 50%;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 .remote-address {
   display: flex;
@@ -3116,7 +3156,7 @@ body.keyboard-open .remote-stage {
   font-size: 16px;
 }
 
-body.keyboard-open .remote-toolbar .icon-btn {
+body.keyboard-open .remote-nav {
   display: none;
 }
 

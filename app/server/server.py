@@ -20,7 +20,7 @@ import urllib.parse
 from remote import REMOTE, is_allowed as remote_allowed
 
 APP_NAME = "webbrowser"
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.12"
 START_TS = time.time()
 LOG_LOCK = threading.Lock()
 

@@ -153,6 +153,21 @@ function blurLocalInputs() {
   }
 }
 
+function moveCursorDot(clientX, clientY) {
+  var dot = el("remote-cursor");
+  var stage = el("remote-stage");
+  if (!dot || !stage) { return; }
+  var rect = stage.getBoundingClientRect();
+  dot.style.left = (clientX - rect.left) + "px";
+  dot.style.top = (clientY - rect.top) + "px";
+  dot.hidden = false;
+}
+
+function hideCursorDot() {
+  var dot = el("remote-cursor");
+  if (dot) { dot.hidden = true; }
+}
+
 function updateSelectButtons() {
   var buttons = document.querySelectorAll('[data-action="remote-select"]');
   for (var i = 0; i < buttons.length; i += 1) {
@@ -329,11 +344,15 @@ function bindControls() {
   if (keyboard) { keyboard.addEventListener("click", focusKeyboard); }
   if (url) {
     url.addEventListener("focus", function () {
+      keyboardActive = true;
       setTimeout(function () {
         var stage = el("remote-stage");
         if (stage) { stage.scrollIntoView({ block: "nearest" }); }
         syncViewportHeight();
       }, 150);
+    });
+    url.addEventListener("blur", function () {
+      releaseKeyboard();
     });
   }
   if (kb) {
@@ -363,9 +382,11 @@ function bindControls() {
     }
     dragStart = { x: event.clientX, y: event.clientY };
     dragged = false;
+    moveCursorDot(event.clientX, event.clientY);
     try { img.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
   });
   img.addEventListener("pointermove", function (event) {
+    moveCursorDot(event.clientX, event.clientY);
     if (selecting) {
       event.preventDefault();
       updateSelectionBox(event.clientX, event.clientY);
@@ -420,6 +441,10 @@ function bindControls() {
     clearSelectionBox();
     dragStart = null;
     dragged = false;
+    hideCursorDot();
+  });
+  img.addEventListener("pointerleave", function () {
+    hideCursorDot();
   });
   img.addEventListener("wheel", function (event) {
     event.preventDefault();
@@ -521,12 +546,14 @@ export function renderRemote(ctx) {
   return '' +
     '<div class="remote-page">' +
       '<div class="remote-toolbar">' +
-        '<button class="icon-btn" type="button" data-action="app-home" title="' + esc(t("home")) + '">' + icon("star-fill", "ico-fill") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-back" title="' + esc(t("remoteBack")) + '">' + icon("back") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-forward" title="' + esc(t("remoteForward")) + '">' + icon("forward") + "</button>" +
-        '<button class="icon-btn" type="button" data-action="remote-reload" title="' + esc(t("remoteReload")) + '">' + icon("refresh") + "</button>" +
+        '<div class="remote-nav">' +
+          '<button class="icon-btn" type="button" data-action="app-home" title="' + esc(t("home")) + '">' + icon("star-fill", "ico-fill") + "</button>" +
+          '<button class="icon-btn" type="button" data-action="remote-back" title="' + esc(t("remoteBack")) + '">' + icon("back") + "</button>" +
+          '<button class="icon-btn" type="button" data-action="remote-forward" title="' + esc(t("remoteForward")) + '">' + icon("forward") + "</button>" +
+          '<button class="icon-btn" type="button" data-action="remote-reload" title="' + esc(t("remoteReload")) + '">' + icon("refresh") + "</button>" +
+        "</div>" +
         '<div class="remote-address">' +
-          '<input class="input remote-url" id="remote-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.4.4/">' +
+          '<input class="input remote-url" id="remote-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t("remoteUrlPlaceholder")) + '">' +
           '<button class="btn btn-primary btn-sm" type="button" data-action="remote-go">' + esc(t("remoteGo")) + "</button>" +
         "</div>" +
       "</div>" +
@@ -534,6 +561,7 @@ export function renderRemote(ctx) {
         '<img id="remote-screen" class="remote-screen" alt="' + esc(t("remoteTitle")) + '" draggable="false" hidden>' +
         '<div class="remote-placeholder" id="remote-placeholder"><span class="spinner"></span><p>' + esc(t("remoteStarting")) + "</p></div>" +
         '<div class="remote-status" id="remote-status" hidden></div>' +
+        '<div class="remote-cursor" id="remote-cursor" hidden></div>' +
         '<div class="remote-select-box" id="remote-select-box" hidden></div>' +
         '<div class="remote-copy-panel" id="remote-copy-panel" hidden>' +
           '<div class="remote-copy-card">' +
